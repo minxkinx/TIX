@@ -184,7 +184,7 @@ Berikut dokumentasi tampilan aplikasi TIX.
 
 ### 4. E-Ticket dan QR Code
 
-![E-Ticket QR](docs/screenshots/04-e-ticket-qr.jpeg)
+![E-Ticket QR](docs/screenshots/04-e-tiket-qr.jpeg)
 
 ### 5. Check-in Pengunjung
 
