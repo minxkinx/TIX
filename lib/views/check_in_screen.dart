@@ -16,7 +16,7 @@ class CheckInScreen extends ConsumerStatefulWidget {
   ConsumerState<CheckInScreen> createState() => _CheckInScreenState();
 }
 
-class _CheckInScreenState extends ConsumerState<CheckInScreen> {
+class _CheckInScreenState extends ConsumerState<CheckInScreen> with WidgetsBindingObserver {
   final _manualCodeController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
@@ -30,6 +30,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scannerController = MobileScannerController(
       detectionSpeed: DetectionSpeed.noDuplicates,
       facing: CameraFacing.back,
@@ -44,9 +45,23 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _manualCodeController.dispose();
     _scannerController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (!mounted) return;
+    if (state == AppLifecycleState.resumed) {
+      if (_isCameraActive) {
+        _scannerController.start();
+      }
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      _scannerController.stop();
+    }
   }
 
   Future<void> _handleCodeSubmission(String rawCode, {required bool fromScanner}) async {
@@ -170,29 +185,58 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                       controller: _scannerController,
                       onDetect: _onBarcodeDetect,
                       errorBuilder: (context, error, child) {
+                        final errorName = error.errorCode.name.toLowerCase();
+                        final isPermissionError = errorName.contains('permission');
+                        final isUnsupported = errorName.contains('unsupported');
+
+                        final title = isPermissionError
+                            ? 'Izin Kamera Ditolak'
+                            : isUnsupported
+                                ? 'Perangkat Tidak Mendukung Kamera'
+                                : 'Kamera Tidak Tersedia';
+
+                        final message = isPermissionError
+                            ? 'Akses izin kamera diperlukan untuk memindai QR Code tiket. Mohon berikan izin kamera.'
+                            : isUnsupported
+                                ? 'Perangkat ini tidak memiliki perangkat keras kamera yang didukung.'
+                                : 'Gagal menginisialisasi kamera (${error.errorCode.name}). Silakan coba lagi atau gunakan input kode tiket manual di bawah.';
+
                         return Container(
                           color: AppTheme.surfaceColor,
                           padding: const EdgeInsets.all(20),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(
-                                Icons.no_photography_outlined,
-                                size: 44,
+                              Icon(
+                                isPermissionError ? Icons.camera_alt_outlined : Icons.no_photography_outlined,
+                                size: 40,
                                 color: AppTheme.textSecondary,
                               ),
-                              const SizedBox(height: 12),
-                              const Text(
-                                'Kamera Tidak Tersedia',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                              ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 8),
                               Text(
-                                'Perangkat tidak mendukung kamera atau izin kamera ditolak (${error.errorCode.name}). Silakan gunakan input kode tiket manual di bawah.',
+                                title,
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                message,
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: AppTheme.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              ElevatedButton.icon(
+                                onPressed: () {
+                                  _scannerController.start();
+                                },
+                                icon: const Icon(Icons.refresh, size: 16),
+                                label: const Text('Coba Lagi'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.primaryColor,
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size(120, 36),
                                 ),
                               ),
                             ],
